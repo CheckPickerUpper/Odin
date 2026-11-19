@@ -1996,7 +1996,7 @@ gb_internal void init_build_context(TargetMetrics *cross_target, Subtarget subta
 		default:
 		case BuildMode_Executable:
 		case BuildMode_StaticLibrary:
-			if ((build_context.command_kind & Command__does_build) != 0) {
+			if (!bc->no_output_files && (build_context.command_kind & Command__does_build) != 0) {
 				gb_printf_err("Unsupported -build-mode for -subtarget:android\n");
 				gb_printf_err("\tCurrently only supporting: \n");
 				// gb_printf_err("\t\texe\n");
@@ -2182,7 +2182,7 @@ gb_internal void init_build_context(TargetMetrics *cross_target, Subtarget subta
 			bc->metrics.target_triplet = concatenate_strings(permanent_allocator(), bc->metrics.target_triplet, bc->minimum_os_version_string);
 		}
 	} else if (selected_subtarget == Subtarget_Android) {
-		init_android_values(bc->build_mode == BuildMode_Executable && (bc->command_kind & Command__does_build) != 0);
+		init_android_values(!bc->no_output_files && bc->build_mode == BuildMode_Executable && (bc->command_kind & Command__does_build) != 0);
 	}
 
 	if (!bc->custom_optimization_level) {
@@ -2435,7 +2435,7 @@ gb_internal bool init_build_paths(String init_filename) {
 	bc->ODIN_BUILD_PROJECT_NAME = build_project_name;
 
 	bool produces_output_file = false;
-	if (bc->command_kind == Command_doc && bc->cmd_doc_flags & CmdDocFlag_DocFormat) {
+	if (bc->generate_docs && (bc->cmd_doc_flags & CmdDocFlag_DocFormat)) {
 		produces_output_file = true;
 	} else if (bc->command_kind & Command__does_build) {
 		produces_output_file = true;
@@ -2467,7 +2467,7 @@ gb_internal bool init_build_paths(String init_filename) {
 			}
 		}
 
-		if ((bc->command_kind & Command__does_build) && (!bc->ignore_microsoft_magic)) {
+		if (!bc->no_output_files && (bc->command_kind & Command__does_build) && (!bc->ignore_microsoft_magic)) {
 			// NOTE(ic): It would be nice to extend this so that we could specify the Visual Studio version that we want instead of defaulting to the latest.
 			Find_Result find_result = find_visual_studio_and_windows_sdk();
 
@@ -2516,7 +2516,7 @@ gb_internal bool init_build_paths(String init_filename) {
 	// All the build targets and OSes.
 	String output_extension;
 
-	if (bc->command_kind == Command_doc && bc->cmd_doc_flags & CmdDocFlag_DocFormat) {
+	if (bc->generate_docs && (bc->cmd_doc_flags & CmdDocFlag_DocFormat)) {
 		output_extension = STR_LIT("odin-doc");
 	} else if (is_arch_wasm()) {
 		output_extension = STR_LIT("wasm");
@@ -2564,13 +2564,13 @@ gb_internal bool init_build_paths(String init_filename) {
 		bool   out_is_dir    = path_is_directory(out_trimmed);
 		bool   may_be_dir    = build_context.build_mode == BuildMode_Object || build_context.build_mode == BuildMode_Assembly;
 
-		if (build_context.build_mode == BuildMode_LLVM_IR) {
+		if (!bc->no_output_files && build_context.build_mode == BuildMode_LLVM_IR) {
 			if (!out_is_dir) {
 				gb_printf_err("Output path %.*s should be an existing directory for LLVM-IR output.\n", LIT(out));
 				return false;
 			}
 			output_path.basename = copy_string(ha, out_trimmed);
-		} else if (may_be_dir && out_is_dir) {
+		} else if (!bc->no_output_files && may_be_dir && out_is_dir) {
 			output_path.basename = copy_string(ha, out_trimmed);
 		} else {
 			if (out_is_dir) {
